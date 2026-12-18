@@ -155,7 +155,14 @@
   .limparX { position:absolute; right:6px; top:50%; transform:translateY(-35%); border:0; background:#f1eee8; border-radius:999px; width:30px; height:30px; color:var(--muted); cursor:pointer; }
   .partesBtn { margin:6px 0 0; flex-wrap:nowrap; } .partesBtn .chip { flex:1; padding:9px 6px; text-align:center; }
   .legenda { background:#fff3cd; border:1px dashed #c9a227; border-radius:10px; padding:8px 10px; font-size:.85rem; color:#6b4e00; margin:0 0 10px; }
-  .tabs { overflow-x:auto; scrollbar-width:none; } .tabs::-webkit-scrollbar { display:none; } .tab { flex:1 0 auto; padding:10px 7px; }
+  .tab { flex:1 1 0; min-width:0; padding:6px 1px 5px; display:flex; flex-direction:column; align-items:center; gap:1px; }
+  .tab .ti { position:relative; font-size:1.25rem; line-height:1.2; }
+  .tab .ti .badge { position:absolute; top:-4px; left:calc(100% - 6px); font-size:.62rem; min-width:16px; padding:0 4px; line-height:1.45; }
+  .tab .tn { font-size:.7rem; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  /* 📦 Stock no menu (igual às Fardas: risca vermelha quando desligado) */
+  #btnStockM.off { background:#fbe9e7; border-color:#d9a19a; }
+  #btnStockM.off::after { content:""; position:absolute; left:6px; right:6px; top:50%; height:2px; background:#b3261e; transform:rotate(-35deg); }
+  .bCodigos { width:100%; margin-top:12px; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -169,18 +176,18 @@
       <label>Palavra-passe<input id="pw" type="password" autocomplete="current-password"></label>
       <button id="btnEntrar" class="btn btn-acc" style="margin-top:14px">Entrar</button>
     </div>
-    <p class="meta" style="text-align:center;font-size:.75rem">versão 14</p>
+    <p class="meta" style="text-align:center;font-size:.75rem">versão 15</p>
   </section>
 
   <!-- ===== App ===== -->
   <section id="ecraApp" class="hidden">
-    <header><h1>📚 Stock de Manuais</h1><button class="redondo" id="btnAvaliar" title="Avaliar lista: livros em stock que já não estão na lista" aria-label="Avaliar lista">🔄<span id="nAvaliar" class="badge hidden"></span></button><button class="redondo" id="btnAjustesM" title="Definições deste telemóvel" aria-label="Definições">⚙️</button><button class="redondo" id="btnFardas" title="Fardas (volta ao separador que já está aberto)" aria-label="Fardas">👕</button><button class="sair" id="btnSair">sair</button></header>
+    <header><h1>📚 Stock de Manuais</h1><button class="redondo" id="btnAvaliar" title="Avaliar lista: livros em stock que já não estão na lista" aria-label="Avaliar lista">🔄<span id="nAvaliar" class="badge hidden"></span></button><button class="redondo" id="btnStockM" title="Stock ligado / desligado" aria-label="Stock">📦</button><button class="redondo" id="btnAjustesM" title="Definições deste telemóvel" aria-label="Definições">⚙️</button><button class="redondo" id="btnFardas" title="Fardas (volta ao separador que já está aberto)" aria-label="Fardas">👕</button><button class="sair" id="btnSair">sair</button></header>
     <nav class="tabs">
-      <button id="tabEntradas" class="tab sel">📥 Entradas <span id="nEntradas" class="badge hidden"></span></button>
-      <button id="tabLista" class="tab">📋 Ano</button>
-      <button id="tabDisc" class="tab">✏️ Disciplina</button>
-      <button id="tabAntigas" class="tab">⏰ Antigas <span id="nAntigas" class="badge hidden"></span></button>
-      <button id="tabSaidas" class="tab soStock">📤 Saídas <span id="nSaidas" class="badge hidden"></span></button>
+      <button id="tabEntradas" class="tab sel"><span class="ti">📥<span id="nEntradas" class="badge hidden"></span></span><span class="tn">Entradas</span></button>
+      <button id="tabLista" class="tab"><span class="ti">📋</span><span class="tn">Ano</span></button>
+      <button id="tabDisc" class="tab"><span class="ti">✏️</span><span class="tn">Disciplina</span></button>
+      <button id="tabAntigas" class="tab"><span class="ti">⏰<span id="nAntigas" class="badge hidden"></span></span><span class="tn">Antigas</span></button>
+      <button id="tabSaidas" class="tab soStock"><span class="ti">📤<span id="nSaidas" class="badge hidden"></span></span><span class="tn">Saídas</span></button>
     </nav>
     <p id="fila" class="fila hidden"></p>
 
@@ -250,7 +257,7 @@
     </div>
 
     <p id="carregar" class="meta">A carregar lista…</p>
-    <p class="meta" style="text-align:center;font-size:.75rem">versão 14 · ⚙️ definições · verificador · partes · por disciplina</p>
+    <p class="meta" style="text-align:center;font-size:.75rem">versão 15 · 📦 stock no menu · 🖨 códigos de barras</p>
   </section>
 </main>
 <!-- Ficha do livro (abre ao tocar num livro) -->
@@ -1380,10 +1387,15 @@ function formPartes() {
 
 /* ---------- ⚙️ Definições deste telemóvel ---------- */
 const AJM_K = 'stock_ajustes';
-let AJM = Object.assign({ stock: true, porAno: true, porDisc: true, antigas: true, som: true },
+let AJM = Object.assign({ stock: true, botaoStock: true, porAno: true, porDisc: true, antigas: true, som: true },
   (() => { try { return JSON.parse(lerGuardado(AJM_K) || '{}'); } catch (e) { return {}; } })());
 function aplicarAjustesM() {
+  if (!AJM.botaoStock) AJM.stock = true;          // botão escondido → stock sempre ligado
   document.body.classList.toggle('semStock', !AJM.stock);
+  const bs = document.getElementById('btnStockM');
+  bs.classList.toggle('hidden', !AJM.botaoStock);
+  bs.classList.toggle('off', !AJM.stock);
+  bs.title = AJM.stock ? 'Stock ligado (toca para desligar e só verificar)' : 'Stock desligado: só verificar (toca para ligar)';
   document.getElementById('tabLista').classList.toggle('hidden', !AJM.porAno);
   document.getElementById('tabDisc').classList.toggle('hidden', !AJM.porDisc);
   document.getElementById('tabAntigas').classList.toggle('hidden', !AJM.antigas);
@@ -1391,20 +1403,146 @@ function aplicarAjustesM() {
   if (escondida[VISTA]) mudarVista('entradas');
   ENT.desenhar(); SAI.desenhar();
 }
+document.getElementById('btnStockM').onclick = () => {
+  AJM.stock = !AJM.stock; guardar(AJM_K, JSON.stringify(AJM)); aplicarAjustesM();
+  toast(AJM.stock ? '📦 Stock ligado' : '🔍 Stock desligado — só verificar');
+};
 document.getElementById('btnAjustesM').onclick = () => {
   atual = null;
-  const op = [['stock', '📦 Stock', 'Desligado: as Entradas só verificam (não mexem no stock) e as Saídas ficam escondidas'],
+  const op = [['botaoStock', '📦 Botão do Stock no menu', 'Liga e desliga o stock. Desligado: as Entradas só verificam e as Saídas ficam escondidas. Sem o botão, o stock fica sempre ligado.'],
     ['porAno', '📋 Separador Por ano', ''], ['porDisc', '✏️ Separador Por disciplina', ''], ['antigas', '⏰ Separador Antigas', ''],
     ['som', '🔊 Som ao ler', '']];
   document.getElementById('ficha').innerHTML = '<h2 style="font-size:1.1rem;margin:0 0 4px">⚙️ Definições deste telemóvel</h2>' +
     '<p class="meta">Ficam guardadas só neste telemóvel: cada pessoa escolhe as suas.</p>' +
     op.map(([k, n, t]) => '<label class="ajM"><input type="checkbox" data-k="' + k + '"' + (AJM[k] ? ' checked' : '') + '><span><b>' + n + '</b>' +
-      (t ? '<small>' + t + '</small>' : '') + '</span></label>').join('');
+      (t ? '<small>' + t + '</small>' : '') + '</span></label>').join('') +
+    '<button id="bCodigos" class="btn btn-sec bCodigos">🖨 Códigos de barras dos livros (PDF)</button>' +
+    '<p class="meta" style="margin-top:6px">Para quando o código do livro está estragado: uma página por ano e os livros de leitura extensiva (PNL) no fim. Abre o PDF para imprimir ou descarregar.</p>';
+  document.getElementById('bCodigos').onclick = pdfCodigos;
   document.querySelectorAll('#ficha [data-k]').forEach(i => i.onchange = () => {
     AJM[i.dataset.k] = i.checked; guardar(AJM_K, JSON.stringify(AJM)); aplicarAjustesM();
   });
   abrirModal();
 };
+
+/* ---------- 🖨 PDF com os códigos de barras da lista deste ano ---------- */
+function carregarScript(src) {
+  return new Promise((ok, erro) => {
+    if (document.querySelector('script[src="' + src + '"]')) return ok();
+    const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = () => erro(new Error('sem rede'));
+    document.head.appendChild(e);
+  });
+}
+/** EAN-13 → 95 módulos (1 = barra). */
+function ean13Modulos(c) {
+  const L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+  const Gc = L.map(x => x.split('').map(b => b === '1' ? '0' : '1').reverse().join(''));
+  const R = L.map(x => x.split('').map(b => b === '1' ? '0' : '1').join(''));
+  const PAR = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+  const d = c.split('').map(Number), p = PAR[d[0]];
+  let m = '101';
+  for (let i = 1; i <= 6; i++) m += p[i - 1] === 'L' ? L[d[i]] : Gc[d[i]];
+  m += '01010';
+  for (let i = 7; i <= 12; i++) m += R[d[i]];
+  return m + '101';
+}
+const eLeituraExtensiva = l => /leitura\s*extensiva|\bpnl\b/i.test((l.tipo || '') + ' ' + (l.disciplina || ''));
+async function pdfCodigos() {
+  const b = document.getElementById('bCodigos');
+  b.disabled = true; b.textContent = 'A preparar o PDF…';
+  try {
+    await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const atuais = LIVROS.filter(l => !l.antiga);
+    const porTitulo = (a, b2) => (a.disciplina || '').localeCompare(b2.disciplina || '') || a.titulo.localeCompare(b2.titulo);
+    const anos = [...new Set(atuais.flatMap(l => l.anos))].sort((a, c) => ordemAno(a) - ordemAno(c));
+    const W = 210, H = 297, M = 10, GAP = 3;
+    const cab = (t, sub) => {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(0); doc.text(t, M, M + 6);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110); doc.text(sub, W - M, M + 6, { align: 'right' });
+      doc.setDrawColor(180); doc.line(M, M + 9, W - M, M + 9);
+    };
+    const etiqueta = (l, x, y, w, h) => {
+      doc.setDrawColor(215); doc.setLineDashPattern([1, 1], 0); doc.rect(x, y, w, h); doc.setLineDashPattern([], 0);
+      const fs = Math.max(5.5, Math.min(8.5, h / 4.2)), pad = Math.min(2.5, h / 10);
+      let cy = y + pad + fs * 0.35;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(fs); doc.setTextColor(40);
+      doc.text(doc.splitTextToSize((l.disciplina || '') + (l.partes > 1 ? '  ·  ' + l.partes + ' partes' : ''), w - 2 * pad)[0] || '', x + pad, cy);
+      cy += fs * 0.4;
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(0);
+      const tl = doc.splitTextToSize(l.titulo, w - 2 * pad).slice(0, h > 26 ? 2 : 1);
+      tl.forEach(t => { doc.text(t, x + pad, cy); cy += fs * 0.38; });
+      const isbn = String(l.isbn).replace(/\D/g, '');
+      const fsN = Math.max(6, Math.min(11, h / 3.2));
+      const baixo = y + h - pad;                      // linha dos números
+      const topoBarras = cy - fs * 0.1, fundoBarras = baixo - fsN * 0.42;
+      if (isbn.length === 13 && fundoBarras - topoBarras > 3) {
+        const mods = ean13Modulos(isbn), mw = Math.min(0.36, (w - 2 * pad) / 100);
+        const bx = x + (w - 95 * mw) / 2;
+        doc.setFillColor(0);
+        for (let i = 0; i < 95; i++) if (mods[i] === '1') {
+          let j = i; while (j + 1 < 95 && mods[j + 1] === '1') j++;
+          doc.rect(bx + i * mw, topoBarras, (j - i + 1) * mw, fundoBarras - topoBarras, 'F'); i = j;
+        }
+      }
+      // ISBN: os últimos 6 dígitos maiores
+      const ini = isbn.slice(0, -6), fim = isbn.slice(-6);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(fsN * 0.62);
+      const w1 = doc.getTextWidth(ini + ' ');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(fsN);
+      const w2 = doc.getTextWidth(fim), sx = x + (w - w1 - w2) / 2;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(fsN * 0.62); doc.setTextColor(90); doc.text(ini + ' ', sx, baixo);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(fsN); doc.setTextColor(0); doc.text(fim, sx + w1, baixo);
+    };
+    let primeira = true;
+    const novaPagina = () => { if (!primeira) doc.addPage(); primeira = false; };
+    // 1 página por ano de escolaridade (sem os de leitura extensiva); etiquetas encolhem para caber
+    anos.forEach(ano => {
+      const livros = atuais.filter(l => l.anos.indexOf(ano) >= 0 && !eLeituraExtensiva(l)).sort(porTitulo);
+      if (!livros.length) return;
+      novaPagina(); cab(ano, 'Lista ' + (ANO_LETIVO || '') + ' · ' + livros.length + ' livros');
+      const topo = M + 12, alt = H - topo - M;
+      let cols = 3, linhas = Math.ceil(livros.length / cols), h = (alt - GAP * (linhas - 1)) / linhas;
+      if (h < 22) { cols = 4; linhas = Math.ceil(livros.length / cols); h = (alt - GAP * (linhas - 1)) / linhas; }
+      h = Math.min(h, 38);
+      const w = (W - 2 * M - GAP * (cols - 1)) / cols;
+      livros.forEach((l, i) => etiqueta(l, M + (i % cols) * (w + GAP), topo + Math.floor(i / cols) * (h + GAP), w, h));
+    });
+    // No fim: leitura extensiva (PNL) deste ano, com os anos seguidos
+    const pnl = atuais.filter(eLeituraExtensiva);
+    if (pnl.length) {
+      const cols = 3, h = 34, w = (W - 2 * M - GAP * (cols - 1)) / cols;
+      novaPagina(); cab('Leitura extensiva (PNL)', 'Lista ' + (ANO_LETIVO || ''));
+      let y = M + 12;
+      anos.forEach(ano => {
+        const livros = pnl.filter(l => l.anos.indexOf(ano) >= 0).sort(porTitulo);
+        if (!livros.length) return;
+        if (y + 6 + h > H - M) { doc.addPage(); cab('Leitura extensiva (PNL)', 'Lista ' + (ANO_LETIVO || '') + ' (cont.)'); y = M + 12; }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(0); doc.text(ano, M, y + 4); y += 6;
+        livros.forEach((l, i) => {
+          const c = i % cols;
+          if (c === 0 && i > 0) y += h + GAP;
+          if (y + h > H - M) { doc.addPage(); cab('Leitura extensiva (PNL)', 'Lista ' + (ANO_LETIVO || '') + ' (cont.)'); y = M + 12; }
+          etiqueta(l, M + c * (w + GAP), y, w, h);
+        });
+        y += h + GAP + 2;
+      });
+    }
+    if (primeira) { toast('Não há livros na lista deste ano.'); return; }
+    const url = URL.createObjectURL(doc.output('blob'));
+    const a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    a.download = 'Codigos de barras ' + String(ANO_LETIVO || '').replace('/', '-') + '.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('🖨 PDF pronto');
+  } catch (e) {
+    toast(/rede/.test(e.message) ? 'É preciso rede para preparar o PDF.' : 'Erro: ' + e.message);
+  } finally {
+    b.disabled = false; b.textContent = '🖨 Códigos de barras dos livros (PDF)';
+  }
+}
 
 function escreverStock() {
   if (!document.getElementById('vistaLista').classList.contains('hidden')) desenharLista();
