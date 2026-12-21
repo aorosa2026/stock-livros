@@ -163,6 +163,11 @@
   #btnStockM.off { background:#fbe9e7; border-color:#d9a19a; }
   #btnStockM.off::after { content:""; position:absolute; left:6px; right:6px; top:50%; height:2px; background:#b3261e; transform:rotate(-35deg); }
   .bCodigos { width:100%; margin-top:12px; }
+  #btnAjustesM { position:relative; }
+  .sino { position:absolute; top:-6px; right:-6px; background:#b3261e; color:#fff; border-radius:999px; font-size:.65rem; line-height:1; padding:3px 4px; box-shadow:0 0 0 2px #fff; }
+  .avisosAdmin { background:#fff3cd; border:1px solid #e0c060; border-radius:12px; padding:10px 12px; margin:6px 0 12px; }
+  .avisoAdmin { border-top:1px dashed #e0c060; margin-top:8px; padding-top:8px; }
+  .avisoAdmin p { margin:4px 0; } .avisoAdmin .btn { width:100%; margin-top:4px; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -176,7 +181,7 @@
       <label>Palavra-passe<input id="pw" type="password" autocomplete="current-password"></label>
       <button id="btnEntrar" class="btn btn-acc" style="margin-top:14px">Entrar</button>
     </div>
-    <p class="meta" style="text-align:center;font-size:.75rem">versão 15</p>
+    <p class="meta" style="text-align:center;font-size:.75rem">versão 19</p>
   </section>
 
   <!-- ===== App ===== -->
@@ -249,7 +254,7 @@
 
     <!-- Vista: edições antigas -->
     <div id="vistaAntigas" class="hidden">
-      <p class="legenda">🏷 <strong>Lombada:</strong> <strong>EA</strong> = edição antiga · <strong>PNL</strong> = Plano Nacional de Leitura (de outros anos) · <strong>25/26</strong> = último ano letivo em que esteve na lista (sem ano = não aparece nas listas guardadas).</p>
+      <p class="legenda">🏷 <strong>Escrever na lombada do livro</strong> (para se saber logo o que é): <strong>EA</strong> = edição antiga · <strong>PNL</strong> = Plano Nacional de Leitura (de outros anos) · o número é o último ano letivo em que esteve na lista: <strong>2627</strong> = 2026/27 · <strong>0000</strong> = anterior às listas guardadas. A lombada só muda se o livro voltar à lista.</p>
       <p class="meta">⏰ <strong>Edições antigas</strong> de manuais: têm de ser confirmadas com o professor antes de serem usadas.<br>
         📖 <strong>PNL de outros anos</strong>: livros que já estiveram no PNL e podem voltar à lista.<br>
         Para registar um novo, lê o código no separador Entradas: se não estiver na lista, a linha mostra os botões para o registar.</p>
@@ -257,7 +262,7 @@
     </div>
 
     <p id="carregar" class="meta">A carregar lista…</p>
-    <p class="meta" style="text-align:center;font-size:.75rem">versão 15 · 📦 stock no menu · 🖨 códigos de barras</p>
+    <p class="meta" style="text-align:center;font-size:.75rem">versão 19 · 🔔 avisos de administração no ⚙️</p>
   </section>
 </main>
 <!-- Ficha do livro (abre ao tocar num livro) -->
@@ -312,7 +317,36 @@ document.getElementById('btnEntrar').onclick = entrar;
 document.getElementById('pw').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
 document.getElementById('btnSair').onclick = () => { guardar('stock_pw', ''); guardar('stock_dados', ''); location.reload(); };
 
+/* ---------- 🔔 Avisos de administração (só nos telemóveis de administrador) ----------
+   Aparecem como 🔔 no botão ⚙️ e, dentro das Definições, numa secção própria. */
+let LEMBRETE = null;
+function avisosAdmin() {
+  if (!AJM.admin) return [];
+  const av = [];
+  if (LEMBRETE && LEMBRETE.ativo && Date.now() >= (AJM.lembreteAte || 0))
+    av.push({ id: 'gerar', titulo: 'Fim do ano letivo: gerar a lista',
+      texto: 'Gera a lista na Sheet dos Manuais (📚 Manuais → 2. Gerar lista) para guardar no histórico as alterações deste ano letivo.',
+      nota: 'Desde ' + LEMBRETE.desde + (LEMBRETE.gerada ? ' · última vez gerada: ' + LEMBRETE.gerada : '') + '. Desaparece sozinho depois de gerares a lista.' });
+  return av;
+}
+function marcarSino() {
+  const b = document.getElementById('btnAjustesM'), n = avisosAdmin().length;
+  let s2 = document.getElementById('sinoAdmin');
+  if (!s2) { s2 = document.createElement('span'); s2.id = 'sinoAdmin'; s2.className = 'sino'; b.appendChild(s2); }
+  s2.textContent = '🔔' + (n > 1 ? n : '');
+  s2.classList.toggle('hidden', !n);
+  b.title = n ? 'Definições · ' + n + ' aviso(s) de administração' : 'Definições deste telemóvel';
+}
+function htmlAvisosAdmin() {
+  const av = avisosAdmin();
+  if (!av.length) return '';
+  return '<div class="avisosAdmin"><b>🔔 Avisos de administração</b>' + av.map(a =>
+    '<div class="avisoAdmin"><b>' + esc(a.titulo) + '</b><p>' + esc(a.texto) + '</p><p class="meta">' + esc(a.nota) + '</p>' +
+    '<button class="btn btn-sec" data-ok="' + a.id + '">OK (esconder 7 dias)</button></div>').join('') + '</div>';
+}
+
 function mostrarApp(d, nome, atualizado) {
+  if (atualizado) { LEMBRETE = d.lembrete || null; marcarSino(); }
   LIVROS = d.livros; STOCK = Object.assign({}, d.stock);
   ANO_LETIVO = d.anoLetivo || ANO_LETIVO; POR_CLASSIFICAR = d.porClassificar || POR_CLASSIFICAR;
   contarAvaliar();
@@ -434,17 +468,29 @@ function procurar(isbn) { mostrar(LIVROS.find(l => l.isbn === isbn) || null, isb
 /* ---------- Ficha do livro ---------- */
 let modo = 'entrada';   // 'entrada' ou 'saida'
 
-/** Identificador a escrever na lombada: "PNL 25/26" ou "EA 25/26" (último ano letivo em que esteve na lista). */
+/** Lombada: EA2627 / PNL2627 (último ano letivo em que esteve na lista, pelo Histórico de listas);
+ *  EA0000 / PNL0000 = anterior às listas guardadas. Só muda se o livro voltar à lista. */
 function idLombada(l) {
-  const m = String(l.ultimoNaLista || l.ultimoPnl || '').match(/(\d{2})(\d{2})\s*[\/\-]\s*(\d{2,4})/);
-  return (l.estado === 'PNL' ? 'PNL' : 'EA') + (m ? ' ' + m[2] + '/' + m[3].slice(-2) : '');
+  const m = String(l.ultimoNaLista || '').match(/\d{2}(\d{2})\s*[\/\-]\s*\d{0,2}(\d{2})/);
+  return (l.estado === 'PNL' ? 'PNL' : 'EA') + (m ? m[1] + m[2] : '0000');
 }
+/** Edições antigas ligadas: a que esta substitui pode ser outra edição antiga (ex.: C → A → B). */
+function cadeiaEquiv(l) {
+  const out = [], visto = {};
+  let e = l.equivale;
+  while (e && !visto[e]) { visto[e] = true; const x = LIVROS.find(y => y.isbn === e); if (!x) break; out.push(x); if (!x.antiga) break; e = x.equivale; }
+  return out;
+}
+/** Primeira edição da cadeia que ainda espera a decisão do professor (esta segue essa decisão). */
+function aguardaDe(l) { return cadeiaEquiv(l).find(x => x.antiga && x.estado === 'Por confirmar') || null; }
 function lombadaHtml(l) { return '<span class="lombada">🏷 ' + esc(idLombada(l)) + '</span>'; }
 
 function cabecalhoEstado(l) {
   if (!l.antiga) return '<div class="estado ok">✔ Está na lista</div>';
-  const ultimo = (l.ultimoNaLista || l.ultimoPnl) ? '<br><small>Último ano na lista: ' + esc(l.ultimoNaLista || l.ultimoPnl) + ' · lombada: ' + lombadaHtml(l) + '</small>'
-    : '<br><small>Lombada: ' + lombadaHtml(l) + '</small>';
+  const ultimo = '<br><small>' + (l.ultimoNaLista ? 'Último ano na lista: ' + esc(l.ultimoNaLista) : 'Anterior às listas guardadas') +
+    ' · lombada: ' + lombadaHtml(l) + '</small>';
+  const ag = aguardaDe(l);
+  if (ag && l.estado !== 'Recusado') return '<div class="estado antiga">⏰ Edição antiga · ⏳ segue a decisão sobre «' + esc(ag.titulo) + '» (' + esc(idLombada(ag)) + ')' + ultimo + '</div>';
   if (l.estado === 'PNL') return '<div class="estado pnl">📖 PNL de outros anos · válido, só não está na lista deste ano' + ultimo + '</div>';
   if (l.estado === 'Aprovado') return '<div class="estado aprovado">⏰ Edição antiga · ✔ aprovada pelo professor' + ultimo + '</div>';
   if (l.estado === 'Recusado') return '<div class="estado recusado">⏰ Edição antiga · ✖ recusada pelo professor' + ultimo + '</div>';
@@ -473,7 +519,7 @@ function mostrar(livro, isbn, qtdInicial) {
   const f = document.getElementById('ficha');
   const partes = nomesPartes(atual.partes);
   if (partes.length === 1) sel.add(partes[0]);
-  const substitui = atual.equivale && LIVROS.find(l => l.isbn === atual.equivale);
+  const cadeia = cadeiaEquiv(atual), aguarda = aguardaDe(atual);
 
   f.innerHTML =
     cabecalhoEstado(atual) +
@@ -481,11 +527,13 @@ function mostrar(livro, isbn, qtdInicial) {
     '<strong>' + esc(atual.titulo) + '</strong>' +
     '<div class="meta">ISBN ' + esc(isbn) +
       esc([atual.disciplina, atual.antiga ? '' : atual.tipo, atual.anos.join(', ')].filter(Boolean).map(s => ' · ' + s).join('')) +
-      (substitui ? '<br>Substituído por: ' + esc(substitui.titulo) : '') + '</div>' +
+      (cadeia.length ? '<br>Substituído por: ' + cadeia.map(x => esc(x.titulo) + (x.antiga ? ' (' + esc(idLombada(x)) + ')' : ' (na lista)')).join(' → ') : '') + '</div>' +
     (atual.antiga && atual.estado === 'PNL' && atual.notas ? '<div class="notas">' + esc(atual.notas) + '</div>' : '') +
     (atual.antiga && atual.estado !== 'PNL' ?
-      '<div class="linha-btns"><button id="bAprov" class="btn btn-sec">✔ Professor aprovou</button>' +
-      '<button id="bRecus" class="btn btn-sec">✖ Professor recusou</button></div>' +
+      (aguarda && atual.estado === 'Aprovado'
+        ? '<p class="meta">Esta edição era equivalente a «' + esc(aguarda.titulo) + '». Segue a decisão do professor sobre essa edição: se for recusada, esta também deixa de servir.</p>'
+        : '<div class="linha-btns"><button id="bAprov" class="btn btn-sec">✔ Professor aprovou</button>' +
+          '<button id="bRecus" class="btn btn-sec">✖ Professor recusou</button></div>') +
       (atual.notas ? '<div class="notas">' + esc(atual.notas) + '</div>' : '') +
       '<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">' : '') +
     '<div class="soStock"><div class="mov"><button id="mEntrada" class="entrada sel">＋ Entrada</button><button id="mSaida" class="saida">－ Saída</button></div>' +
@@ -531,7 +579,7 @@ function mostrar(livro, isbn, qtdInicial) {
   document.getElementById('btnAdd').onclick = adicionar;
   if (qtdInicial > 1) { qtd = qtdInicial; document.getElementById('nq').textContent = qtd; }   // aberta da leitura: unidades lidas
   const bP = document.getElementById('bPartes'); if (bP) bP.onclick = formPartes;
-  if (atual.antiga && atual.estado !== 'PNL') {
+  if (document.getElementById('bAprov')) {
     document.getElementById('bAprov').onclick = () => mudarEstadoAntiga('Aprovado');
     document.getElementById('bRecus').onclick = () => mudarEstadoAntiga('Recusado');
   }
@@ -683,15 +731,21 @@ async function mudarEstadoAntiga(estado) {
   if (nota === null) return;   // cancelou
   try {
     const r = await api('estadoAntiga', { isbn: atual.isbn, estado, nota });
-    LIVROS = LIVROS.map(l => l.isbn === r.livro.isbn ? r.livro : l);
+    const mudados = [r.livro].concat(r.recusadas || []);
+    LIVROS = LIVROS.map(l => mudados.find(m => m.isbn === l.isbn) || l);
     guardar('stock_dados', JSON.stringify({ livros: LIVROS, stock: STOCK }));
     contarAntigas();
-    toast(estado === 'Aprovado' ? '✔ Marcada como aprovada' : '✖ Marcada como recusada');
-    if (estado === 'Recusado' && AJM.stock) {
-      const tem = nomesPartes(r.livro.partes).map(p => [p, Math.max(0, STOCK[r.livro.isbn + '|' + p] || 0)]).filter(x => x[1] > 0);
-      const total = tem.reduce((s2, x) => s2 + x[1], 0);
-      if (total && confirm('Há ' + total + ' em stock deste livro. Retirar do stock?')) {
-        const movs = tem.map(([p, n]) => ({ id: novoId(), isbn: r.livro.isbn, titulo: r.livro.titulo, anos: r.livro.anos.join(', '), partes: [p], qtd: -n }));
+    toast(estado === 'Aprovado' ? '✔ Marcada como aprovada' : '✖ Marcada como recusada' + (r.recusadas && r.recusadas.length ? ' (e ' + r.recusadas.length + ' ligada(s))' : ''));
+    if (estado === 'Recusado') {
+      const linhas = mudados.map(l => {
+        const tem = nomesPartes(l.partes).map(p => [p, Math.max(0, STOCK[l.isbn + '|' + p] || 0)]).filter(x => x[1] > 0);
+        return { l, tem, n: tem.reduce((s2, x) => s2 + x[1], 0) };
+      });
+      const total = linhas.reduce((s2, x) => s2 + x.n, 0);
+      const texto = linhas.map(x => '• ' + idLombada(x.l) + ' — ' + x.l.titulo + (x.n ? ' (' + x.n + ' em stock)' : '')).join('\n');
+      if (r.recusadas && r.recusadas.length) alert('Deixaram de servir (procura estas lombadas na caixa EA):\n' + texto);
+      if (AJM.stock && total && confirm('Há ' + total + ' em stock ' + (linhas.length > 1 ? 'destes livros' : 'deste livro') + '. Retirar do stock?')) {
+        const movs = linhas.flatMap(x => x.tem.map(([p, n]) => ({ id: novoId(), isbn: x.l.isbn, titulo: x.l.titulo, anos: x.l.anos.join(', '), partes: [p], qtd: -n })));
         gravarFila(lerFila().concat(movs)); movs.forEach(somarLocal); enviarFila(); escreverStock();
         toast('✖ Recusada · ' + total + ' retirado(s) do stock');
       }
@@ -719,8 +773,8 @@ function editarAntiga() {
     (pnl ? '' :
       '<label>Partes<select id="ePartes">' + [1, 2, 3].map(n => '<option value="' + n + '"' + (n === (l.partes || 1) ? ' selected' : '') + '>' +
         (n === 1 ? '1 (livro único)' : n + ' partes') + '</option>').join('') + '</select></label>' +
-      '<label>Foi substituído por qual livro da lista atual? (opcional)<select id="eEquiv"></select></label>') +
-    '<label>Último ano letivo em que esteve na lista<input id="eUltimo" type="text" value="' + esc(l.ultimoPnl || '') + '" placeholder="ex.: 2025/26"></label>' +
+      '<label>Foi substituído por qual livro da lista atual? (opcional)<select id="eEquiv"></select></label>' +
+      '<p class="meta">Lombada: ' + esc(idLombada(l)) + ' (automático: último ano em que esteve na lista)</p>') +
     '<div class="linha-btns"><button id="eCancelar" class="btn btn-sec">Cancelar</button><button id="eGuardar" class="btn btn-acc">Guardar</button></div>' +
     (pnl ? '' : '<p class="meta" style="margin-top:8px">O número de partes só pode mudar com o stock a 0.</p>') +
     '</div>';
@@ -753,7 +807,7 @@ function editarAntiga() {
         ano: document.getElementById('eAno').value,
         partes: pnl ? 1 : Number(document.getElementById('ePartes').value) || 1,
         equivale: pnl ? '' : document.getElementById('eEquiv').value,
-        ultimoPnl: document.getElementById('eUltimo').value.trim()
+        ultimoPnl: l.ultimoPnl || ''
       });
       LIVROS = LIVROS.map(x => x.isbn === r.livro.isbn ? r.livro : x);
       guardar('stock_dados', JSON.stringify({ livros: LIVROS, stock: STOCK, anoLetivo: ANO_LETIVO, porClassificar: POR_CLASSIFICAR }));
@@ -827,7 +881,7 @@ function desenharAntigas() {
       const valores = partes.map(p => STOCK[l.isbn + '|' + p] || 0);
       const li = document.createElement('li');
       li.innerHTML = '<div>' + lombadaHtml(l) + ' ' + esc(l.titulo) + '<small>' + esc([l.anos.join(', '), l.disciplina,
-          (l.ultimoNaLista || l.ultimoPnl) ? 'último ano na lista: ' + (l.ultimoNaLista || l.ultimoPnl) : '', l.isbn].filter(Boolean).join(' · ')) + '</small></div>' +
+          aguardaDe(l) && l.estado === 'Aprovado' ? '⏳ segue «' + aguardaDe(l).titulo + '»' : '', l.isbn].filter(Boolean).join(' · ')) + '</small></div>' +
         '<div class="n' + (valores.some(v => v <= 0) ? ' zero' : '') + '">' +
         (partes.length > 1 ? partes.map((p, i) => 'P' + (i + 1) + ': ' + valores[i]).join('<br>') : valores[0]) + '</div>';
       li.onclick = () => mostrar(l, l.isbn);
@@ -1387,13 +1441,15 @@ function formPartes() {
 
 /* ---------- ⚙️ Definições deste telemóvel ---------- */
 const AJM_K = 'stock_ajustes';
-let AJM = Object.assign({ stock: true, botaoStock: true, porAno: true, porDisc: true, antigas: true, som: true },
+let AJM = Object.assign({ stock: true, botaoStock: true, botaoFardas: true, botaoAvaliar: true, admin: false, lembreteAte: 0, porAno: true, porDisc: true, antigas: true, som: true },
   (() => { try { return JSON.parse(lerGuardado(AJM_K) || '{}'); } catch (e) { return {}; } })());
 function aplicarAjustesM() {
   if (!AJM.botaoStock) AJM.stock = true;          // botão escondido → stock sempre ligado
   document.body.classList.toggle('semStock', !AJM.stock);
   const bs = document.getElementById('btnStockM');
   bs.classList.toggle('hidden', !AJM.botaoStock);
+  document.getElementById('btnFardas').classList.toggle('hidden', !AJM.botaoFardas);
+  document.getElementById('btnAvaliar').classList.toggle('hidden', !AJM.botaoAvaliar);
   bs.classList.toggle('off', !AJM.stock);
   bs.title = AJM.stock ? 'Stock ligado (toca para desligar e só verificar)' : 'Stock desligado: só verificar (toca para ligar)';
   document.getElementById('tabLista').classList.toggle('hidden', !AJM.porAno);
@@ -1411,14 +1467,35 @@ document.getElementById('btnAjustesM').onclick = () => {
   atual = null;
   const op = [['botaoStock', '📦 Botão do Stock no menu', 'Liga e desliga o stock. Desligado: as Entradas só verificam e as Saídas ficam escondidas. Sem o botão, o stock fica sempre ligado.'],
     ['porAno', '📋 Separador Por ano', ''], ['porDisc', '✏️ Separador Por disciplina', ''], ['antigas', '⏰ Separador Antigas', ''],
-    ['som', '🔊 Som ao ler', '']];
+    ['som', '🔊 Som ao ler', ''], ['botaoFardas', '👕 Botão das Fardas no menu', ''],
+    ['botaoAvaliar', '🔄 Botão Avaliar lista no menu', 'Livros em stock que saíram da lista sem um livro novo no lugar (para classificar)']];
   document.getElementById('ficha').innerHTML = '<h2 style="font-size:1.1rem;margin:0 0 4px">⚙️ Definições deste telemóvel</h2>' +
+    htmlAvisosAdmin() +
     '<p class="meta">Ficam guardadas só neste telemóvel: cada pessoa escolhe as suas.</p>' +
     op.map(([k, n, t]) => '<label class="ajM"><input type="checkbox" data-k="' + k + '"' + (AJM[k] ? ' checked' : '') + '><span><b>' + n + '</b>' +
       (t ? '<small>' + t + '</small>' : '') + '</span></label>').join('') +
+    '<label class="ajM"><input type="checkbox" id="ajAdmin"' + (AJM.admin ? ' checked' : '') + '><span><b>👑 Telemóvel de administrador</b>' +
+      '<small>Quando houver avisos de administração (ex.: gerar a lista em junho), aparece 🔔 no ⚙️. Pede uma vez a palavra-passe de administrador.</small></span></label>' +
     '<button id="bCodigos" class="btn btn-sec bCodigos">🖨 Códigos de barras dos livros (PDF)</button>' +
     '<p class="meta" style="margin-top:6px">Para quando o código do livro está estragado: uma página por ano e os livros de leitura extensiva (PNL) no fim. Abre o PDF para imprimir ou descarregar.</p>';
   document.getElementById('bCodigos').onclick = pdfCodigos;
+  document.querySelectorAll('#ficha [data-ok]').forEach(b => b.onclick = () => {
+    if (b.dataset.ok === 'gerar') AJM.lembreteAte = Date.now() + 7 * 864e5;
+    guardar(AJM_K, JSON.stringify(AJM)); marcarSino(); b.closest('.avisoAdmin').remove();
+    if (!avisosAdmin().length) { const c = document.querySelector('#ficha .avisosAdmin'); if (c) c.remove(); }
+  });
+  document.getElementById('ajAdmin').onchange = async e => {
+    const i = e.target;
+    if (!i.checked) { AJM.admin = false; guardar(AJM_K, JSON.stringify(AJM)); marcarSino(); return; }
+    i.checked = false;
+    const pa = prompt('Palavra-passe de administrador:');
+    if (!pa) return;
+    try {
+      await api('admin', { pwAdmin: pa });
+      AJM.admin = true; AJM.lembreteAte = 0; guardar(AJM_K, JSON.stringify(AJM)); i.checked = true;
+      marcarSino(); toast('👑 Este telemóvel passa a mostrar os avisos de administração');
+    } catch (err) { toast(err instanceof SemRede ? 'É preciso rede para confirmar.' : err.message); }
+  };
   document.querySelectorAll('#ficha [data-k]').forEach(i => i.onchange = () => {
     AJM[i.dataset.k] = i.checked; guardar(AJM_K, JSON.stringify(AJM)); aplicarAjustesM();
   });
@@ -1590,7 +1667,7 @@ function desenharAvaliar() {
   const itens = classificados.concat(POR_CLASSIFICAR);
   f.innerHTML = '<h2 style="font-size:1.1rem;margin:0 0 6px">🔄 Avaliar lista' + (ANO_LETIVO ? ' ' + esc(ANO_LETIVO) : '') + '</h2>' +
     (itens.length
-      ? '<p class="meta">Livros que temos em stock mas já não estão na lista deste ano. Classifica cada um, confirma o último ano letivo em que esteve na lista e escreve o identificador na lombada.</p>'
+      ? '<p class="meta">Livros que temos em stock mas já não estão na lista deste ano. Classifica cada um e escreve na lombada o código que aparece (o ano é automático).</p>'
       : '<p class="meta">✔ Não há livros em stock fora da lista. Está tudo classificado.</p>') +
     '<ul class="lista aval" id="listaAval"></ul>';
   const ul = document.getElementById('listaAval');
@@ -1605,10 +1682,8 @@ function desenharAvaliar() {
         '<br>Escreve na lombada: <span class="lombada grande">🏷 ' + esc(idLombada(x.feito)) + '</span></div>';
     } else {
       li.innerHTML = cab +
-        '<label class="meta" style="display:block;margin-top:8px">Último ano letivo em que esteve na lista' +
-        '<input type="text" value="' + esc(x.ultimoAno || '') + '" placeholder="ex.: 2025/26"></label>' +
         '<div class="reg"><button data-c="PNL de outros anos">📖 PNL de outros anos</button><button data-c="Edição antiga">⏰ Manual (edição antiga)</button></div>';
-      li.querySelectorAll('[data-c]').forEach(b => b.onclick = () => classificar(x, b.getAttribute('data-c'), li.querySelector('input').value.trim(), li));
+      li.querySelectorAll('[data-c]').forEach(b => b.onclick = () => classificar(x, b.getAttribute('data-c'), x.ultimoAno || '', li));
     }
     ul.appendChild(li);
   });
@@ -1621,7 +1696,7 @@ async function classificar(x, categoria, ultimoAno, li) {
       ano: x.ano, partes: x.partes, ultimoPnl: ultimoAno });
     LIVROS = LIVROS.filter(l => l.isbn !== r.livro.isbn).concat([r.livro]);
     POR_CLASSIFICAR = POR_CLASSIFICAR.filter(p => p.isbn !== x.isbn);
-    x.feito = r.livro; classificados.unshift(x);
+    x.feito = r.livro; if (!x.feito.ultimoNaLista) x.feito.ultimoNaLista = x.ultimoAno || ''; classificados.unshift(x);
     guardar('stock_dados', JSON.stringify({ livros: LIVROS, stock: STOCK, anoLetivo: ANO_LETIVO, porClassificar: POR_CLASSIFICAR }));
     contarAvaliar(); contarAntigas();
     desenharAvaliar();
